@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+  <head>
+    <title>LLM Streaming Demo</title>
+  </head>
+
+  <body>
+    <h2>Groq LLM Streaming Demo</h2>
+
+    <button onclick="start()">Generate</button>
+
+    <pre id="output"></pre>
+
+    <script>
+      async function start() {
+        const output = document.getElementById("output");
+        output.textContent = "";
+
+        console.log("Starting stream...");
+
+        const response = await fetch("http://127.0.0.1:8000/stream");
+
+        if (!response.ok) {
+          throw new Error(`HTTP error: ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+
+          if (done) break;
+
+          buffer += decoder.decode(value, {
+            stream: true,
+          });
+
+          const events = buffer.split("\n\n");
+
+          buffer = events.pop();
+
+          for (const event of events) {
+            const dataLine = event
+              .split("\n")
+              .find((line) => line.startsWith("data: "));
+
+            if (dataLine) {
+              const data = JSON.parse(dataLine.slice(6));
+
+              output.textContent += data.token ?? "";
+            }
+
+            if (event.startsWith("event: done")) {
+              console.log("Generation completed.");
+            }
+          }
+        }
+
+        // Flush any remaining decoder data
+        buffer += decoder.decode();
+
+        console.log("Stream connection closed.");
+      }
+    </script>
+  </body>
+</html>
